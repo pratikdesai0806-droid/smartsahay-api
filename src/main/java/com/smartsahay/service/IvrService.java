@@ -48,6 +48,12 @@ public class IvrService {
     private static final String[] GROUP_LABELS_KN = {"ಕೇಂದ್ರ ಸರ್ಕಾರದ ಯೋಜನೆಗಳು", "ಕರ್ನಾಟಕ ರಾಜ್ಯ ಯೋಜನೆಗಳು"};
     private static final String[] GROUP_PHRASES_KN = {"ಕೇಂದ್ರ ಸರ್ಕಾರದ ಯೋಜನೆಗಳಿಗಾಗಿ", "ಕರ್ನಾಟಕ ರಾಜ್ಯ ಯೋಜನೆಗಳಿಗಾಗಿ"};
 
+    private static final String[] CATEGORY_LABELS_KN = {"ಸಾಮಾನ್ಯ", "ಎಸ್‌ಸಿ", "ಎಸ್‌ಟಿ", "ಒಬಿಸಿ", "ಅಲ್ಪಸಂಖ್ಯಾತ"};
+    private static final String[] INCOME_LABELS_KN = {
+            "₹1 ಲಕ್ಷದವರೆಗೆ", "₹1–3 ಲಕ್ಷ", "₹3–6 ಲಕ್ಷ", "₹6–8 ಲಕ್ಷ", "₹8 ಲಕ್ಷಕ್ಕಿಂತ ಹೆಚ್ಚು"
+    };
+    private static final String[] CROP_LABELS_KN = {"ಮುಂಗಾರು", "ಹಿಂಗಾರು", "ಸಿರಿಧಾನ್ಯ", "ಇತರೆ"};
+
     public static final String BAD_INPUT_KN =
             "ಕ್ಷಮಿಸಿ, ನಿಮ್ಮ ಉತ್ತರಗಳು ಅರ್ಥವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಕರೆಯನ್ನು ಕೊನೆಗೊಳಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.";
 
@@ -145,18 +151,36 @@ public class IvrService {
     }
 
     public List<SchemeSummary> summarizeEligibility(EligibilityResult result) {
+        return summarizeEligibility(result, null);
+    }
+
+    public List<SchemeSummary> summarizeEligibility(EligibilityResult result, String lang) {
         List<SchemeSummary> out = new ArrayList<>();
         if (result == null || result.getEligible() == null) return out;
         List<Scheme> eligible = result.getEligible();
         for (int i = 0; i < eligible.size(); i++) {
-            out.add(summarizeScheme(eligible.get(i), i < 3));
+            out.add(summarizeScheme(eligible.get(i), i < 3, lang));
         }
         return out;
     }
 
     public Map<String, String> formatAnswers(Answers a) {
+        return formatAnswers(a, null);
+    }
+
+    /** The "entered farmer details" chips for the dashboard, in English or Kannada. */
+    public Map<String, String> formatAnswers(Answers a, String lang) {
         Map<String, String> map = new LinkedHashMap<>();
         if (a == null) return map;
+        if (isKn(lang)) {
+            if (in(a.state, 1, 2)) map.put("ರಾಜ್ಯ", a.state == 1 ? "ಕರ್ನಾಟಕ" : "ಇತರೆ");
+            if (in(a.age, 1, 120)) map.put("ವಯಸ್ಸು", a.age + " ವರ್ಷ");
+            if (in(a.category, 1, 5)) map.put("ವರ್ಗ", CATEGORY_LABELS_KN[a.category - 1]);
+            if (in(a.acres, 0, 500)) map.put("ಜಮೀನು", a.acres == 0 ? "ಜಮೀನು ಇಲ್ಲ" : a.acres + " ಎಕರೆ");
+            if (in(a.income, 1, 5)) map.put("ಆದಾಯ", INCOME_LABELS_KN[a.income - 1]);
+            if (in(a.crop, 1, 4)) map.put("ಬೆಳೆ", CROP_LABELS_KN[a.crop - 1]);
+            return map;
+        }
         if (in(a.state, 1, 2)) map.put("State", a.state == 1 ? "Karnataka" : "Other");
         if (in(a.age, 1, 120)) map.put("Age", a.age + " yrs");
         if (in(a.category, 1, 5)) map.put("Category", CATEGORY_LABELS[a.category - 1]);
@@ -344,15 +368,36 @@ public class IvrService {
     }
 
     public String eligibilitySpeech(EligibilityResult result) {
+        return eligibilitySpeech(result, null);
+    }
+
+    public String eligibilitySpeech(EligibilityResult result, String lang) {
+        boolean kn = isKn(lang);
         int n = result.getEligibleCount();
         if (n == 0) {
-            return "Based on your answers, I could not find a matching scheme. "
+            return kn
+                    ? "ನಿಮ್ಮ ಉತ್ತರಗಳ ಆಧಾರದ ಮೇಲೆ ಹೊಂದುವ ಯೋಜನೆ ಸಿಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸ್ಥಳೀಯ ಕೃಷಿ ಕಚೇರಿಗೆ ಭೇಟಿ ನೀಡಿ."
+                    : "Based on your answers, I could not find a matching scheme. "
                     + "Please visit your local agriculture office for more help.";
         }
         List<Scheme> eligible = result.getEligible();
-        StringBuilder sb = new StringBuilder("Based on your answers, you may be eligible for ");
-        sb.append(n).append(n == 1 ? " scheme" : " schemes").append(". ");
         int shown = Math.min(3, eligible.size());
+        StringBuilder sb = new StringBuilder();
+        if (kn) {
+            sb.append("ನಿಮ್ಮ ಉತ್ತರಗಳ ಆಧಾರದ ಮೇಲೆ ನೀವು ").append(n)
+                    .append(n == 1 ? " ಯೋಜನೆಗೆ" : " ಯೋಜನೆಗಳಿಗೆ").append(" ಅರ್ಹರಾಗಿರಬಹುದು. ");
+            if (n == 1) sb.append("ಅದು ");
+            else sb.append(n > shown ? "ಅವುಗಳಲ್ಲಿ " : "ಅವು ");
+            for (int i = 0; i < shown; i++) {
+                if (i > 0) sb.append(i == shown - 1 ? " ಮತ್ತು " : ", ");
+                sb.append(eligible.get(i).getName());
+            }
+            sb.append(n > shown ? " ಸೇರಿವೆ. " : ". ");
+            sb.append("ಇದು ಕೇವಲ ಮಾರ್ಗದರ್ಶನ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸ್ಥಳೀಯ ಕೃಷಿ ಕಚೇರಿಯಲ್ಲಿ ದೃಢಪಡಿಸಿಕೊಳ್ಳಿ.");
+            return toSpeech(sb.toString(), true);
+        }
+        sb.append("Based on your answers, you may be eligible for ");
+        sb.append(n).append(n == 1 ? " scheme" : " schemes").append(". ");
         sb.append(n > shown ? "They include " : (shown == 1 ? "It is " : "They are "));
         for (int i = 0; i < shown; i++) {
             if (i > 0) sb.append(i == shown - 1 ? " and " : ", ");

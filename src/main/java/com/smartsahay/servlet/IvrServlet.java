@@ -29,7 +29,8 @@ import java.util.Map;
  *   GET  /api/ivr/scheme?group=1&page=0&digits=3    spoken summary of one scheme + structured card data
  *   POST /api/ivr/eligibility                       JSON body of keypad answers -> spoken result + matched list
  *
- * Add &lang=kn (or ?lang=kn) to the GET calls for Kannada text; omit it or use lang=en for English.
+ * Add lang=kn as a query parameter (also on the POST, e.g. /api/ivr/eligibility?lang=kn) for Kannada text;
+ * omit it or use lang=en for English.
  */
 @WebServlet("/api/ivr/*")
 public class IvrServlet extends HttpServlet {
@@ -123,19 +124,21 @@ public class IvrServlet extends HttpServlet {
             JsonUtil.error(resp, 400, "Request body is not valid JSON");
             return;
         }
+        String lang = langParam(req);   // "kn" or null (English)
         if (ivr.validate(answers) != null) {
-            speak(resp, IvrService.BAD_INPUT);
+            speak(resp, ivr.badInputSpeech(lang), lang);
             return;
         }
         EligibilityRequest request = ivr.toRequest(answers);
         try {
-            List<Scheme> schemes = schemeDao.findAll(null, null, null);
+            // Kannada names/descriptions come from scheme_translations; matching uses rules only, so results are the same.
+            List<Scheme> schemes = schemeDao.findAll(null, null, null, lang);
             Map<Integer, SchemeRule> rules = ruleDao.findAll();
             EligibilityResult result = eligibilityService.check(request, schemes, rules);
 
-            Map<String, Object> payload = basePayload(ivr.eligibilitySpeech(result), "ELIGIBILITY_RESULTS");
-            payload.put("results", ivr.summarizeEligibility(result));
-            payload.put("farmer_inputs", ivr.formatAnswers(answers));
+            Map<String, Object> payload = basePayload(ivr.eligibilitySpeech(result, lang), "ELIGIBILITY_RESULTS", lang);
+            payload.put("results", ivr.summarizeEligibility(result, lang));
+            payload.put("farmer_inputs", ivr.formatAnswers(answers, lang));
             JsonUtil.send(resp, 200, payload);
         } catch (SQLException e) {
             getServletContext().log("IVR eligibility failed", e);
