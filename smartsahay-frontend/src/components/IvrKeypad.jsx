@@ -25,7 +25,7 @@ const UI = {
     eligTitle: 'Eligibility Results', eligInputs: 'Entered farmer details:',
     noMatch: 'No matching schemes found for the entered criteria.',
     found: (n, top3) => `Found ${n} eligible ${n === 1 ? 'scheme' : 'schemes'}${top3 ? ' (top 3 read aloud):' : ':'}`,
-    spoken: '🔊 Spoken', applyAt: 'Apply at:',
+    spoken: '🔊 Spoken', applyAt: 'Apply at:', officialSite: 'Visit official website ↗',
     modeScheme: 'Scheme information', modeElig: 'Check eligibility',
     call: '📞 Call', endCall: 'End call', transcript: 'Call transcript',
     demoNote: 'Demo mode: this simulates a phone helpline in your browser. It is not a real phone number. ' +
@@ -55,7 +55,7 @@ const UI = {
     eligTitle: 'ಅರ್ಹತೆಯ ಫಲಿತಾಂಶ', eligInputs: 'ನಮೂದಿಸಿದ ವಿವರಗಳು:',
     noMatch: 'ನಮೂದಿಸಿದ ವಿವರಗಳಿಗೆ ಹೊಂದುವ ಯೋಜನೆಗಳು ಸಿಗಲಿಲ್ಲ.',
     found: (n, top3) => `ಅರ್ಹವಾದ ${n} ${n === 1 ? 'ಯೋಜನೆ' : 'ಯೋಜನೆಗಳು'} ಸಿಕ್ಕಿವೆ${top3 ? ' (ಮೊದಲ 3 ಓದಲಾಗಿದೆ):' : ':'}`,
-    spoken: '🔊 ಓದಲಾಗಿದೆ', applyAt: 'ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಸ್ಥಳ:',
+    spoken: '🔊 ಓದಲಾಗಿದೆ', applyAt: 'ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಸ್ಥಳ:', officialSite: 'ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್ ನೋಡಿ ↗',
     modeScheme: 'ಯೋಜನೆ ಮಾಹಿತಿ', modeElig: 'ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಿ',
     call: '📞 ಕರೆ ಮಾಡಿ', endCall: 'ಕರೆ ಕೊನೆಗೊಳಿಸಿ', transcript: 'ಕರೆಯ ಪಠ್ಯ',
     demoNote: 'ಡೆಮೊ ಮೋಡ್: ಇದು ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಫೋನ್ ಸಹಾಯವಾಣಿಯನ್ನು ಅನುಕರಿಸುತ್ತದೆ. ಇದು ನಿಜವಾದ ಫೋನ್ ಸಂಖ್ಯೆ ಅಲ್ಲ. ' +
@@ -199,9 +199,29 @@ export default function IvrKeypad({ apiBase = '', askExtra = false, onLangChange
   const [activeScheme, setActiveScheme] = useState(null);
   const [matchedSchemes, setMatchedSchemes] = useState([]);
   const [farmerInputs, setFarmerInputs] = useState({});
+  const [linkById, setLinkById] = useState({});   // scheme id -> official website, for the "Visit official website" links
 
   const kn = lang === 'kn';
   const ui = UI[kn ? 'kn' : 'en'];
+
+  // Load id -> official website once (from the schemes table, official_link), so every scheme card can link to it.
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${apiBase}/api/schemes`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((list) => {
+        if (cancelled || !Array.isArray(list)) return;
+        const map = {};
+        list.forEach((x) => {
+          if (x.id != null && typeof x.officialLink === 'string' && /^https?:\/\//i.test(x.officialLink.trim())) {
+            map[x.id] = x.officialLink.trim();
+          }
+        });
+        setLinkById(map);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [apiBase]);
   const questions = buildQuestions(askExtra, kn);
 
   function speakSynced(text) {
@@ -561,6 +581,13 @@ export default function IvrKeypad({ apiBase = '', askExtra = false, onLangChange
               {activeScheme.whereToApply && (
                 <p><strong>{ui.apply}</strong> {kn ? knWhere(activeScheme.whereToApply) : activeScheme.whereToApply}</p>
               )}
+              {linkById[activeScheme.id] && (
+                <p>
+                  <a className="dash-result-link" href={linkById[activeScheme.id]} target="_blank" rel="noopener noreferrer">
+                    {ui.officialSite}
+                  </a>
+                </p>
+              )}
             </div>
           </section>
         )}
@@ -601,6 +628,11 @@ export default function IvrKeypad({ apiBase = '', askExtra = false, onLangChange
                     </div>
                     {s.benefit && <p className="dash-result-benefit">{s.benefit}</p>}
                     {s.whereToApply && <small className="dash-result-apply">{ui.applyAt} {kn ? knWhere(s.whereToApply) : s.whereToApply}</small>}
+                    {linkById[s.id] && (
+                      <a className="dash-result-link" href={linkById[s.id]} target="_blank" rel="noopener noreferrer">
+                        {ui.officialSite}
+                      </a>
+                    )}
                   </div>
                 ))}
               </div>

@@ -216,3 +216,23 @@
   color: #486581;
   font-size: 0.82rem;
 }
+
+/* "Visit official website" link on scheme cards */
+.dash-result-link {
+  display: block;
+  width: fit-content;
+  margin-top: 8px;
+  padding: 5px 12px;
+  border: 1px solid #16a34a;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #15803d;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.dash-result-link:hover {
+  background: #16a34a;
+  color: #ffffff;
+}
