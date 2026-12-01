@@ -28,6 +28,8 @@ import java.util.Map;
  *   GET  /api/ivr/menu?group=1&page=0               schemes of a group, 8 per page (9 = more, 0 = back)
  *   GET  /api/ivr/scheme?group=1&page=0&digits=3    spoken summary of one scheme + structured card data
  *   POST /api/ivr/eligibility                       JSON body of keypad answers -> spoken result + matched list
+ *
+ * Add &lang=kn (or ?lang=kn) to the GET calls for Kannada text; omit it or use lang=en for English.
  */
 @WebServlet("/api/ivr/*")
 public class IvrServlet extends HttpServlet {
@@ -44,12 +46,13 @@ public class IvrServlet extends HttpServlet {
             JsonUtil.error(resp, 404, "Not found");
             return;
         }
+        String lang = langParam(req);   // "kn" or null (English)
         try {
-            List<Scheme> all = schemeDao.findAll(null, null, null);
+            List<Scheme> all = schemeDao.findAll(null, null, null, lang);
             if ("/menu".equals(path)) {
-                menu(req, resp, all);
+                menu(req, resp, all, lang);
             } else {
-                scheme(req, resp, all);
+                scheme(req, resp, all, lang);
             }
         } catch (SQLException e) {
             getServletContext().log("IVR menu lookup failed", e);
@@ -57,37 +60,44 @@ public class IvrServlet extends HttpServlet {
         }
     }
 
-    private void menu(HttpServletRequest req, HttpServletResponse resp, List<Scheme> all) throws IOException {
+    private void menu(HttpServletRequest req, HttpServletResponse resp, List<Scheme> all, String lang)
+            throws IOException {
         if (req.getParameter("group") == null) {
-            speak(resp, ivr.mainMenu(all));
+            speak(resp, ivr.mainMenu(all, lang), lang);
             return;
         }
-        IvrService.Menu sub = ivr.schemeMenu(all, intParam(req, "group", -1), intParam(req, "page", 0));
+        IvrService.Menu sub = ivr.schemeMenu(all, intParam(req, "group", -1), intParam(req, "page", 0), lang);
         if (sub == null) {
-            IvrService.Menu main = ivr.mainMenu(all);
-            main.setText("Sorry, that option is not available. " + main.getText());
-            speak(resp, main);
+            IvrService.Menu main = ivr.mainMenu(all, lang);
+            main.setText(ivr.unavailablePrefix(lang) + main.getText());
+            speak(resp, main, lang);
             return;
         }
-        speak(resp, sub);
+        speak(resp, sub, lang);
     }
 
-    private void scheme(HttpServletRequest req, HttpServletResponse resp, List<Scheme> all)
+    private void scheme(HttpServletRequest req, HttpServletResponse resp, List<Scheme> all, String lang)
             throws IOException, SQLException {
         Scheme picked = ivr.pick(all, intParam(req, "group", -1), intParam(req, "page", 0), req.getParameter("digits"));
         if (picked == null) {
-            speak(resp, ivr.invalidKeySpeech());
+            speak(resp, ivr.invalidKeySpeech(lang), lang);
             return;
         }
-        Scheme detail = schemeDao.findBySlug(picked.getSlug());
+        Scheme detail = schemeDao.findBySlug(picked.getSlug(), lang);
         if (detail == null) {
-            speak(resp, ivr.schemeNotFoundSpeech());
+            speak(resp, ivr.schemeNotFoundSpeech(lang), lang);
             return;
         }
 
-        Map<String, Object> payload = basePayload(ivr.schemeSpeech(detail), "SCHEME_INFO");
-        payload.put("scheme", ivr.summarizeScheme(detail, true));
+        Map<String, Object> payload = basePayload(ivr.schemeSpeech(detail, lang), "SCHEME_INFO", lang);
+        payload.put("scheme", ivr.summarizeScheme(detail, true, lang));
         JsonUtil.send(resp, 200, payload);
+    }
+
+    /** "kn" when the request asks for Kannada, otherwise null (English, no translation lookup). */
+    private static String langParam(HttpServletRequest req) {
+        String l = req.getParameter("lang");
+        return (l != null && IvrService.isKn(l.trim())) ? "kn" : null;
     }
 
     private static int intParam(HttpServletRequest req, String name, int fallback) {
@@ -134,19 +144,29 @@ public class IvrServlet extends HttpServlet {
     }
 
     private Map<String, Object> basePayload(String text, String mode) {
+        return basePayload(text, mode, null);
+    }
+
+    /** "lang" tells the browser which voice to use ("kn-IN" vs "en-IN"). */
+    private Map<String, Object> basePayload(String text, String mode, String lang) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("gather_prompt", Map.of("text", text));
         map.put("max_input_digits", 1);
         map.put("mode", mode);
+        map.put("lang", lang == null ? "en" : lang);
         return map;
     }
 
     private void speak(HttpServletResponse resp, String text) throws IOException {
-        JsonUtil.send(resp, 200, basePayload(text, "MENU"));
+        speak(resp, text, null);
     }
 
-    private void speak(HttpServletResponse resp, IvrService.Menu menu) throws IOException {
-        Map<String, Object> payload = basePayload(menu.getText(), "MENU");
+    private void speak(HttpServletResponse resp, String text, String lang) throws IOException {
+        JsonUtil.send(resp, 200, basePayload(text, "MENU", lang));
+    }
+
+    private void speak(HttpServletResponse resp, IvrService.Menu menu, String lang) throws IOException {
+        Map<String, Object> payload = basePayload(menu.getText(), "MENU", lang);
         payload.put("level", menu.getLevel());
         payload.put("options", menu.getOptions());
         JsonUtil.send(resp, 200, payload);
