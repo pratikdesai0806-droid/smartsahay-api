@@ -1,6 +1,72 @@
 import { useEffect, useState } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 import './IvrKeypad.css';
 import './IvrDashboard.css';
+
+// Fixed on-screen / fallback strings. Spoken menu text and scheme text come from the server (?lang=kn).
+// DRAFT Kannada wording: have a native speaker review it before the final demo.
+const UI = {
+  en: {
+    nowSpeaking: 'Now speaking', repeat: '🔊 Repeat',
+    detail: 'Key Benefit:', apply: 'Where to Apply:', schemeWord: 'Scheme',
+    central: 'Central', state: 'State',
+    pressCall: 'Press Call to start listening and see live captions here.',
+    choose: 'Choose a mode and press Call.', wait: 'Please wait…',
+    menuMain: 'Main menu', menuRepeat: 'Repeat this menu',
+    badKey: 'That key is not on the menu. ',
+    unavailable: 'Sorry, the service is not available right now. Please try again later.',
+    unreachable: 'Sorry, I could not reach the Smart Sahay server.',
+    wrong: 'Sorry, something went wrong.',
+    welcomeElig: 'Welcome to Smart Sahay. I will ask a few questions to find schemes for you. ',
+    invalid: 'Sorry, that is not valid. ',
+    goodbye: ' Thank you for calling Smart Sahay. Goodbye.',
+    typing: (b) => `Typing: ${b || '…'} (press # to confirm, * to clear)`,
+    questionOf: (n, t) => `Question ${n} of ${t}`,
+    eligTitle: 'Eligibility Results', eligInputs: 'Entered farmer details:',
+    noMatch: 'No matching schemes found for the entered criteria.',
+    found: (n, top3) => `Found ${n} eligible ${n === 1 ? 'scheme' : 'schemes'}${top3 ? ' (top 3 read aloud):' : ':'}`,
+    spoken: '🔊 Spoken', applyAt: 'Apply at:',
+    modeScheme: 'Scheme information', modeElig: 'Check eligibility',
+    call: '📞 Call', endCall: 'End call', transcript: 'Call transcript',
+    demoNote: 'Demo mode: this simulates a phone helpline in your browser. It is not a real phone number. ' +
+              'Results are indicative only; please confirm with your local agriculture office.',
+    noDetails: 'Details available at agriculture office.',
+    noVoice: 'This device has no Kannada voice, so the browser may stay silent or read in English. ' +
+             'Use Chrome on an Android phone, or install a Kannada voice. The Kannada text still shows on the dashboard.',
+    ariaMode: 'IVR mode', ariaLang: 'Voice language', ariaDash: 'Live IVR display',
+    ariaKey: (k) => `Key ${k}`,
+  },
+  kn: {
+    nowSpeaking: 'ಈಗ ಮಾತನಾಡುತ್ತಿದೆ', repeat: '🔊 ಮತ್ತೆ ಕೇಳಿ',
+    detail: 'ವಿವರ:', apply: 'ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಸ್ಥಳ:', schemeWord: 'ಯೋಜನೆ',
+    central: 'ಕೇಂದ್ರ', state: 'ರಾಜ್ಯ',
+    pressCall: 'ಕರೆ ಬಟನ್ ಒತ್ತಿ, ಇಲ್ಲಿ ಪಠ್ಯ ಕಾಣಿಸುತ್ತದೆ.',
+    choose: 'ಮೋಡ್ ಆಯ್ಕೆಮಾಡಿ ಮತ್ತು ಕರೆ ಒತ್ತಿ.', wait: 'ದಯವಿಟ್ಟು ಕಾಯಿರಿ…',
+    menuMain: 'ಮುಖ್ಯ ಮೆನು', menuRepeat: 'ಈ ಮೆನುವನ್ನು ಮತ್ತೆ ಕೇಳಿ',
+    badKey: 'ಆ ಕೀ ಮೆನುವಿನಲ್ಲಿ ಇಲ್ಲ. ',
+    unavailable: 'ಕ್ಷಮಿಸಿ, ಸೇವೆ ಈಗ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ನಂತರ ಪ್ರಯತ್ನಿಸಿ.',
+    unreachable: 'ಕ್ಷಮಿಸಿ, ಸ್ಮಾರ್ಟ್ ಸಹಾಯ್ ಸರ್ವರ್ ಸಂಪರ್ಕಕ್ಕೆ ಸಿಗಲಿಲ್ಲ.',
+    wrong: 'ಕ್ಷಮಿಸಿ, ಏನೋ ತಪ್ಪಾಯಿತು.',
+    welcomeElig: 'ಸ್ಮಾರ್ಟ್ ಸಹಾಯ್‌ಗೆ ಸ್ವಾಗತ. ನಿಮಗೆ ಸೂಕ್ತವಾದ ಯೋಜನೆಗಳನ್ನು ಹುಡುಕಲು ನಾನು ಕೆಲವು ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳುತ್ತೇನೆ. ',
+    invalid: 'ಕ್ಷಮಿಸಿ, ಅದು ಸರಿಯಾಗಿಲ್ಲ. ',
+    goodbye: ' ಸ್ಮಾರ್ಟ್ ಸಹಾಯ್‌ಗೆ ಕರೆ ಮಾಡಿದ್ದಕ್ಕೆ ಧನ್ಯವಾದಗಳು. ನಮಸ್ಕಾರ.',
+    typing: (b) => `ಟೈಪಿಂಗ್: ${b || '…'} (ದೃಢೀಕರಿಸಲು # ಒತ್ತಿ, ಅಳಿಸಲು * ಒತ್ತಿ)`,
+    questionOf: (n, t) => `ಪ್ರಶ್ನೆ ${n} / ${t}`,
+    eligTitle: 'ಅರ್ಹತೆಯ ಫಲಿತಾಂಶ', eligInputs: 'ನಮೂದಿಸಿದ ವಿವರಗಳು:',
+    noMatch: 'ನಮೂದಿಸಿದ ವಿವರಗಳಿಗೆ ಹೊಂದುವ ಯೋಜನೆಗಳು ಸಿಗಲಿಲ್ಲ.',
+    found: (n, top3) => `ಅರ್ಹವಾದ ${n} ${n === 1 ? 'ಯೋಜನೆ' : 'ಯೋಜನೆಗಳು'} ಸಿಕ್ಕಿವೆ${top3 ? ' (ಮೊದಲ 3 ಓದಲಾಗಿದೆ):' : ':'}`,
+    spoken: '🔊 ಓದಲಾಗಿದೆ', applyAt: 'ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಸ್ಥಳ:',
+    modeScheme: 'ಯೋಜನೆ ಮಾಹಿತಿ', modeElig: 'ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಿ',
+    call: '📞 ಕರೆ ಮಾಡಿ', endCall: 'ಕರೆ ಕೊನೆಗೊಳಿಸಿ', transcript: 'ಕರೆಯ ಪಠ್ಯ',
+    demoNote: 'ಡೆಮೊ ಮೋಡ್: ಇದು ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಫೋನ್ ಸಹಾಯವಾಣಿಯನ್ನು ಅನುಕರಿಸುತ್ತದೆ. ಇದು ನಿಜವಾದ ಫೋನ್ ಸಂಖ್ಯೆ ಅಲ್ಲ. ' +
+              'ಫಲಿತಾಂಶಗಳು ಕೇವಲ ಸೂಚಕ; ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸ್ಥಳೀಯ ಕೃಷಿ ಕಚೇರಿಯಲ್ಲಿ ದೃಢಪಡಿಸಿಕೊಳ್ಳಿ.',
+    noDetails: 'ವಿವರಗಳಿಗೆ ಕೃಷಿ ಕಚೇರಿಯನ್ನು ಸಂಪರ್ಕಿಸಿ.',
+    noVoice: 'ಈ ಸಾಧನದಲ್ಲಿ ಕನ್ನಡ ಧ್ವನಿ ಇಲ್ಲ, ಆದ್ದರಿಂದ ಬ್ರೌಸರ್ ಮೌನವಾಗಿರಬಹುದು ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಓದಬಹುದು. ' +
+             'ಆಂಡ್ರಾಯ್ಡ್ ಫೋನ್‌ನಲ್ಲಿ Chrome ಬಳಸಿ ಅಥವಾ ಕನ್ನಡ ಧ್ವನಿಯನ್ನು ಸ್ಥಾಪಿಸಿ. ಕನ್ನಡ ಪಠ್ಯ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.',
+    ariaMode: 'ಮೋಡ್', ariaLang: 'ಧ್ವನಿ ಭಾಷೆ', ariaDash: 'ನೇರ ಪ್ರದರ್ಶನ',
+    ariaKey: (k) => `ಕೀ ${k}`,
+  },
+};
 
 /**
  * Simulated IVR: an on-screen phone keypad that speaks prompts with the browser's
@@ -9,7 +75,20 @@ import './IvrDashboard.css';
 
 const range = (min, max) => (d) => d !== '' && Number(d) >= min && Number(d) <= max;
 
-function buildQuestions(askExtra) {
+// Kannada keypad prompts, keyed by question key. DRAFT wording: have a native speaker review it.
+const PROMPTS_KN = {
+  state: 'ನಿಮ್ಮ ಜಮೀನು ಕರ್ನಾಟಕದಲ್ಲಿದ್ದರೆ 1 ಒತ್ತಿ, ಬೇರೆ ರಾಜ್ಯದಲ್ಲಿದ್ದರೆ 2 ಒತ್ತಿ.',
+  age: 'ನಿಮ್ಮ ವಯಸ್ಸನ್ನು ವರ್ಷಗಳಲ್ಲಿ ನಮೂದಿಸಿ, ನಂತರ ಹ್ಯಾಶ್ ಒತ್ತಿ.',
+  category: 'ಸಾಮಾನ್ಯ ವರ್ಗಕ್ಕೆ 1, ಎಸ್‌ಸಿಗೆ 2, ಎಸ್‌ಟಿಗೆ 3, ಒಬಿಸಿಗೆ 4, ಅಲ್ಪಸಂಖ್ಯಾತರಿಗೆ 5 ಒತ್ತಿ.',
+  acres: 'ನಿಮ್ಮ ಜಮೀನನ್ನು ಪೂರ್ಣ ಎಕರೆಗಳಲ್ಲಿ ನಮೂದಿಸಿ, ನಂತರ ಹ್ಯಾಶ್ ಒತ್ತಿ. ಜಮೀನು ಇಲ್ಲದಿದ್ದರೆ 0 ಒತ್ತಿ.',
+  income: 'ಕುಟುಂಬದ ವಾರ್ಷಿಕ ಆದಾಯ. ಒಂದು ಲಕ್ಷಕ್ಕಿಂತ ಕಡಿಮೆ ಇದ್ದರೆ 1, ಒಂದರಿಂದ ಮೂರು ಲಕ್ಷಕ್ಕೆ 2, ' +
+    'ಮೂರರಿಂದ ಆರು ಲಕ್ಷಕ್ಕೆ 3, ಆರರಿಂದ ಎಂಟು ಲಕ್ಷಕ್ಕೆ 4, ಎಂಟು ಲಕ್ಷಕ್ಕಿಂತ ಹೆಚ್ಚು ಇದ್ದರೆ 5 ಒತ್ತಿ.',
+  crop: 'ಮುಖ್ಯ ಬೆಳೆ. ಮುಂಗಾರಿಗೆ 1, ಹಿಂಗಾರಿಗೆ 2, ಸಿರಿಧಾನ್ಯಗಳಿಗೆ 3, ಇತರೆಗೆ 4 ಒತ್ತಿ.',
+  fruits: 'ನಿಮ್ಮ ಬಳಿ ಫ್ರೂಟ್ಸ್ ಐಡಿ ಇದ್ದರೆ 1 ಒತ್ತಿ, ಇಲ್ಲದಿದ್ದರೆ 2 ಒತ್ತಿ.',
+  bank: 'ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಖಾತೆ ಆಧಾರ್‌ಗೆ ಲಿಂಕ್ ಆಗಿದ್ದರೆ 1 ಒತ್ತಿ, ಇಲ್ಲದಿದ್ದರೆ 2 ಒತ್ತಿ.',
+};
+
+function buildQuestions(askExtra, kn = false) {
   const qs = [
     { key: 'state', multi: false, valid: range(1, 2),
       prompt: 'Press 1 if your farm is in Karnataka, or press 2 for another state.' },
@@ -33,12 +112,14 @@ function buildQuestions(askExtra) {
         prompt: 'Is your bank account linked with Aadhaar? Press 1 for yes, or 2 for no.' },
     );
   }
+  if (kn) qs.forEach((q) => { q.prompt = PROMPTS_KN[q.key] || q.prompt; });
   return qs;
 }
 
-export default function IvrKeypad({ apiBase = '', askExtra = false }) {
-  const questions = buildQuestions(askExtra);
-
+export default function IvrKeypad({ apiBase = '', askExtra = false, onLangChange }) {
+  const { lang: siteLang } = useLanguage();
+  const [lang, setLang] = useState(siteLang === 'kn' ? 'kn' : 'en');   // IVR voice language: 'kn' | 'en'
+  const [noKnVoice, setNoKnVoice] = useState(false);  // true when the browser has no Kannada voice
   const [mode, setMode] = useState('scheme');       // 'scheme' | 'eligibility'
   const [inCall, setInCall] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,6 +143,10 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
   const [matchedSchemes, setMatchedSchemes] = useState([]);
   const [farmerInputs, setFarmerInputs] = useState({});
 
+  const kn = lang === 'kn';
+  const ui = UI[kn ? 'kn' : 'en'];
+  const questions = buildQuestions(askExtra, kn);
+
   function speakSynced(text) {
     setSpokenText(text);
     setCharIndex(-1);
@@ -73,10 +158,16 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
     }
 
     const u = new SpeechSynthesisUtterance(text);
+    const wanted = kn ? 'kn-IN' : 'en-IN';
+    const prefix = kn ? 'kn' : 'en';
     const voices = window.speechSynthesis.getVoices();
-    const voice = voices.find((v) => v.lang === 'en-IN') || voices.find((v) => v.lang.startsWith('en'));
+    // Some Android builds report 'kn_IN' with an underscore, so normalise before comparing.
+    const norm = (v) => v.lang.replace('_', '-');
+    const voice = voices.find((v) => norm(v) === wanted) || voices.find((v) => norm(v).startsWith(prefix));
     if (voice) u.voice = voice;
-    u.lang = voice ? voice.lang : 'en-IN';
+    u.lang = voice ? norm(voice) : wanted;
+    u.rate = kn ? 0.9 : 1;
+    if (kn) setNoKnVoice(voices.length > 0 && !voice);
 
     u.onstart = () => setIsSpeaking(true);
     u.onboundary = (e) => {
@@ -106,10 +197,10 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
       const res = await fetch(`${apiBase}${path}`, init);
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        return { text: 'Sorry, the service is not available right now. Please try again later.', options: null };
+        return { text: ui.unavailable, options: null };
       }
       return {
-        text: data?.gather_prompt?.text || 'Sorry, something went wrong.',
+        text: data?.gather_prompt?.text || ui.wrong,
         options: data?.options || null,
         level: data?.level || null,
         dashMode: data?.mode || 'MENU',
@@ -118,7 +209,7 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
         farmerInputs: data?.farmer_inputs || {},
       };
     } catch {
-      return { text: 'Sorry, I could not reach the Smart Sahay server.', options: null };
+      return { text: ui.unreachable, options: null };
     } finally {
       setBusy(false);
     }
@@ -126,7 +217,10 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
 
   // Load a menu from the server and make it the current one.
   async function loadMenu(nextGroup, nextPage) {
-    const query = nextGroup == null ? '' : `?group=${nextGroup}&page=${nextPage}`;
+    const parts = [];
+    if (nextGroup != null) parts.push(`group=${nextGroup}`, `page=${nextPage}`);
+    if (kn) parts.push('lang=kn');
+    const query = parts.length ? `?${parts.join('&')}` : '';
     const r = await callApi(`/api/ivr/menu${query}`);
     setDashMode('MENU');
     setActiveScheme(null);
@@ -156,7 +250,7 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
     if (mode === 'scheme') {
       loadMenu(null, 0);
     } else {
-      say('Welcome to Smart Sahay. I will ask a few questions to find schemes for you. ' + questions[0].prompt);
+      say(ui.welcomeElig + questions[0].prompt);
     }
   }
 
@@ -178,7 +272,7 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
       if (k === '0') { await loadMenu(null, 0); return; }  // back to main menu
       if (k === '9' && offered) { await loadMenu(group, page + 1); return; }
       if (offered) {
-        const r = await callApi(`/api/ivr/scheme?group=${group}&page=${page}&digits=${k}`);
+        const r = await callApi(`/api/ivr/scheme?group=${group}&page=${page}&digits=${k}${kn ? '&lang=kn' : ''}`);
         if (r.scheme) {
           setDashMode('SCHEME_INFO');
           setActiveScheme(r.scheme);
@@ -187,14 +281,14 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
         return;
       }
     }
-    say('That key is not on the menu. ' + menuText);
+    say(ui.badKey + menuText);
   }
 
   async function submit(value) {
     const q = questions[step];
     if (!q.valid(value)) {
       setBuffer('');
-      say('Sorry, that is not valid. ' + q.prompt);
+      say(ui.invalid + q.prompt);
       return;
     }
     const next = { ...answers, [q.key]: Number(value) };
@@ -206,7 +300,7 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
       return;
     }
     // Last answer: send everything in a POST body (never in the URL).
-    const r = await callApi('/api/ivr/eligibility', {
+    const r = await callApi(`/api/ivr/eligibility${kn ? '?lang=kn' : ''}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(next),
@@ -214,7 +308,7 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
     setDashMode('ELIGIBILITY_RESULTS');
     setMatchedSchemes(r.results || []);
     setFarmerInputs(r.farmerInputs || {});
-    say(r.text + ' Thank you for calling Smart Sahay. Goodbye.');
+    say(r.text + ui.goodbye);
     setInCall(false);
   }
 
@@ -246,6 +340,16 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // Tell the page (IvrDemo) which language is chosen, so its heading follows the toggle.
+  useEffect(() => {
+    if (onLangChange) onLangChange(lang);
+  }, [lang]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Chrome loads the voice list lazily; ask once so it is ready when the call starts.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.getVoices();
+  }, []);
+
   // Stop speaking when leaving the page.
   useEffect(() => () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -253,7 +357,7 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
 
   function renderHighlightedSpeech() {
     if (!spokenText) {
-      return <span className="dash-muted">Press Call to start listening and see live captions here.</span>;
+      return <span className="dash-muted">{ui.pressCall}</span>;
     }
     if (!isSpeaking || charIndex < 0) {
       return <span className={isSpeaking ? 'dash-sentence-active' : ''}>{spokenText}</span>;
@@ -272,80 +376,89 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
     );
   }
 
-  const lastPrompt = log.length ? log[log.length - 1] : 'Choose a mode and press Call.';
+  const lastPrompt = log.length ? log[log.length - 1] : ui.choose;
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
 
   return (
     <div className="ivr-workspace">
       {/* LEFT COLUMN: Existing IVR Phone Keypad */}
       <div className="ivr">
-        <div className="ivr-modes" role="radiogroup" aria-label="IVR mode">
+        <div className="ivr-modes" role="radiogroup" aria-label={ui.ariaMode}>
           <button type="button" role="radio" aria-checked={mode === 'scheme'} disabled={inCall}
                   className={mode === 'scheme' ? 'ivr-mode active' : 'ivr-mode'}
-                  onClick={() => setMode('scheme')}>Scheme information</button>
+                  onClick={() => setMode('scheme')}>{ui.modeScheme}</button>
           <button type="button" role="radio" aria-checked={mode === 'eligibility'} disabled={inCall}
                   className={mode === 'eligibility' ? 'ivr-mode active' : 'ivr-mode'}
-                  onClick={() => setMode('eligibility')}>Check eligibility</button>
+                  onClick={() => setMode('eligibility')}>{ui.modeElig}</button>
         </div>
+
+        <div className="ivr-modes" role="radiogroup" aria-label={ui.ariaLang}>
+          <button type="button" role="radio" aria-checked={lang === 'kn'} disabled={inCall}
+                  className={lang === 'kn' ? 'ivr-mode active' : 'ivr-mode'}
+                  onClick={() => setLang('kn')}>ಕನ್ನಡ</button>
+          <button type="button" role="radio" aria-checked={lang === 'en'} disabled={inCall}
+                  className={lang === 'en' ? 'ivr-mode active' : 'ivr-mode'}
+                  onClick={() => setLang('en')}>English</button>
+        </div>
+        {kn && noKnVoice && <p className="ivr-note">{ui.noVoice}</p>}
 
         <div className="ivr-phone">
           <div className="ivr-screen" aria-live="polite">
             <p className="ivr-prompt">{lastPrompt}</p>
             {inCall && mode === 'eligibility' && questions[step]?.multi && (
-              <p className="ivr-buffer">Typing: {buffer || '…'} (press # to confirm, * to clear)</p>
+              <p className="ivr-buffer">{ui.typing(buffer)}</p>
             )}
             {inCall && mode === 'eligibility' && (
-              <p className="ivr-step">Question {step + 1} of {questions.length}</p>
+              <p className="ivr-step">{ui.questionOf(step + 1, questions.length)}</p>
             )}
-            {busy && <p className="ivr-step">Please wait…</p>}
+            {busy && <p className="ivr-step">{ui.wait}</p>}
           </div>
 
           {mode === 'scheme' && inCall && options.length > 0 && (
             <ul className="ivr-menu">
               {options.map((o) => <li key={o.key}><strong>{o.key}</strong> {o.label}</li>)}
-              <li><strong>0</strong> {group == null ? 'Repeat this menu' : 'Main menu'}</li>
+              <li><strong>0</strong> {group == null ? ui.menuRepeat : ui.menuMain}</li>
             </ul>
           )}
 
           <div className="ivr-keys">
             {keys.map((k) => (
               <button type="button" key={k} className="ivr-key" disabled={!inCall || busy}
-                      onClick={() => press(k)} aria-label={`Key ${k}`}>{k}</button>
+                      onClick={() => press(k)} aria-label={ui.ariaKey(k)}>{k}</button>
             ))}
           </div>
 
           <div className="ivr-actions">
             {!inCall
-              ? <button type="button" className="ivr-call" onClick={startCall}>📞 Call</button>
-              : <button type="button" className="ivr-end" onClick={endCall}>End call</button>}
+              ? <button type="button" className="ivr-call" onClick={startCall}>{ui.call}</button>
+              : <button type="button" className="ivr-end" onClick={endCall}>{ui.endCall}</button>}
           </div>
         </div>
 
         {log.length > 1 && (
           <details className="ivr-log">
-            <summary>Call transcript</summary>
+            <summary>{ui.transcript}</summary>
             <ol>{log.map((t, i) => <li key={i}>{t}</li>)}</ol>
           </details>
         )}
 
         <p className="ivr-note">
-          Demo mode: this simulates a phone helpline in your browser. It is not a real phone number.
-          Results are indicative only; please confirm with your local agriculture office.
+          {ui.demoNote}
         </p>
       </div>
 
       {/* RIGHT COLUMN: Live Synchronized Dashboard */}
-      <aside className="ivr-dashboard" aria-label="Live IVR display">
+      <aside className="ivr-dashboard" aria-label={ui.ariaDash}>
         {/* Panel 1: Now Speaking */}
         <section className="dash-card">
           <div className="dash-card-head">
             <div className="dash-title-row">
               <span className={`dash-pulse ${isSpeaking ? 'speaking' : ''}`} />
-              <h3>Now speaking</h3>
+              <h3>{ui.nowSpeaking}</h3>
             </div>
             {spokenText && (
               <button type="button" className="dash-replay" onClick={() => speakSynced(spokenText)}>
-                🔊 Repeat
+                {ui.repeat}
               </button>
             )}
           </div>
@@ -358,13 +471,15 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
             <div className="dash-scheme-top">
               <h3>{activeScheme.name}</h3>
               <span className={`dash-badge ${activeScheme.level?.toLowerCase() === 'central' ? 'central' : 'state'}`}>
-                {activeScheme.level} Scheme
+                {kn
+                  ? `${activeScheme.level?.toLowerCase() === 'central' ? ui.central : ui.state} ${ui.schemeWord}`
+                  : `${activeScheme.level} ${ui.schemeWord}`}
               </span>
             </div>
             <div className="dash-scheme-details">
-              <p><strong>Key Benefit:</strong> {activeScheme.benefit || 'Details available at agriculture office.'}</p>
+              <p><strong>{ui.detail}</strong> {activeScheme.benefit || ui.noDetails}</p>
               {activeScheme.whereToApply && (
-                <p><strong>Where to Apply:</strong> {activeScheme.whereToApply}</p>
+                <p><strong>{ui.apply}</strong> {activeScheme.whereToApply}</p>
               )}
             </div>
           </section>
@@ -373,11 +488,11 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
         {/* Panel 3: Eligibility Results & Farmer Inputs */}
         {dashMode === 'ELIGIBILITY_RESULTS' && (
           <section className="dash-card">
-            <h3>Eligibility Results</h3>
+            <h3>{ui.eligTitle}</h3>
 
             {Object.keys(farmerInputs).length > 0 && (
               <div className="dash-inputs">
-                <span className="dash-inputs-label">Entered farmer details:</span>
+                <span className="dash-inputs-label">{ui.eligInputs}</span>
                 <div className="dash-chips">
                   {Object.entries(farmerInputs).map(([k, v]) => (
                     <span key={k} className="dash-chip">{k}: <strong>{v}</strong></span>
@@ -387,12 +502,11 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
             )}
 
             {matchedSchemes.length === 0 ? (
-              <p className="dash-muted">No matching schemes found for the entered criteria.</p>
+              <p className="dash-muted">{ui.noMatch}</p>
             ) : (
               <div className="dash-results-list">
                 <p className="dash-results-count">
-                  Found <strong>{matchedSchemes.length}</strong> eligible {matchedSchemes.length === 1 ? 'scheme' : 'schemes'}
-                  {matchedSchemes.length > 3 ? ' (top 3 read aloud):' : ':'}
+                  {ui.found(matchedSchemes.length, matchedSchemes.length > 3)}
                 </p>
                 {matchedSchemes.map((s, idx) => (
                   <div key={s.id || idx} className={`dash-result-item ${s.spoken ? 'spoken' : ''}`}>
@@ -400,13 +514,13 @@ export default function IvrKeypad({ apiBase = '', askExtra = false }) {
                       <strong>{s.name}</strong>
                       <div className="dash-badges">
                         <span className={`dash-badge ${s.level?.toLowerCase() === 'central' ? 'central' : 'state'}`}>
-                          {s.level}
+                          {kn ? (s.level?.toLowerCase() === 'central' ? ui.central : ui.state) : s.level}
                         </span>
-                        {s.spoken && <span className="dash-badge-spoken">🔊 Spoken</span>}
+                        {s.spoken && <span className="dash-badge-spoken">{ui.spoken}</span>}
                       </div>
                     </div>
                     {s.benefit && <p className="dash-result-benefit">{s.benefit}</p>}
-                    {s.whereToApply && <small className="dash-result-apply">Apply at: {s.whereToApply}</small>}
+                    {s.whereToApply && <small className="dash-result-apply">{ui.applyAt} {s.whereToApply}</small>}
                   </div>
                 ))}
               </div>

@@ -39,7 +39,7 @@ export default function Navbar() {
                 </li>
                 <li>
                     <NavLink to="/ivr" className={({ isActive }) => isActive ? 'active' : ''}>
-                        Voice Demo
+                        {t('voiceDemo')}
                     </NavLink>
                 </li>
                 {isAdmin ? (

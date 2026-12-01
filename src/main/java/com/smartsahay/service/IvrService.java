@@ -41,6 +41,30 @@ public class IvrService {
     public static final String BAD_INPUT =
             "Sorry, I could not understand your answers. Please end the call and try again.";
 
+    // ── Kannada (lang=kn) ───────────────────────────────────────────────────
+    // Scheme names and descriptions come from the scheme_translations table (see db/03 and db/04).
+    // Only the fixed IVR phrases live here. DRAFT wording: have a native speaker review before the demo.
+
+    private static final String[] GROUP_LABELS_KN = {"ಕೇಂದ್ರ ಸರ್ಕಾರದ ಯೋಜನೆಗಳು", "ಕರ್ನಾಟಕ ರಾಜ್ಯ ಯೋಜನೆಗಳು"};
+    private static final String[] GROUP_PHRASES_KN = {"ಕೇಂದ್ರ ಸರ್ಕಾರದ ಯೋಜನೆಗಳಿಗಾಗಿ", "ಕರ್ನಾಟಕ ರಾಜ್ಯ ಯೋಜನೆಗಳಿಗಾಗಿ"};
+
+    public static final String BAD_INPUT_KN =
+            "ಕ್ಷಮಿಸಿ, ನಿಮ್ಮ ಉತ್ತರಗಳು ಅರ್ಥವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಕರೆಯನ್ನು ಕೊನೆಗೊಳಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.";
+
+    /** True when the request asked for Kannada (lang=kn). Anything else means English. */
+    public static boolean isKn(String lang) {
+        return "kn".equalsIgnoreCase(lang);
+    }
+
+    public String badInputSpeech(String lang) {
+        return isKn(lang) ? BAD_INPUT_KN : BAD_INPUT;
+    }
+
+    /** Spoken before the main menu when a menu or page does not exist. */
+    public String unavailablePrefix(String lang) {
+        return isKn(lang) ? "ಕ್ಷಮಿಸಿ, ಆ ಆಯ್ಕೆ ಲಭ್ಯವಿಲ್ಲ. " : "Sorry, that option is not available. ";
+    }
+
     /** Keypad answers as sent by the browser. fruits and bank are accepted but not used by this backend's rules. */
     public static class Answers {
         private Integer state;    // 1 Karnataka, 2 other
@@ -97,10 +121,19 @@ public class IvrService {
     }
 
     public SchemeSummary summarizeScheme(Scheme s, boolean spoken) {
+        return summarizeScheme(s, spoken, null);
+    }
+
+    public SchemeSummary summarizeScheme(Scheme s, boolean spoken, String lang) {
         if (s == null) return null;
-        String benefit = (s.getBenefits() != null && !s.getBenefits().isEmpty())
-                ? s.getBenefits().get(0)
-                : (s.getDescription() != null ? s.getDescription() : "");
+        String benefit;
+        if (isKn(lang) && s.getDescription() != null && !s.getDescription().isBlank()) {
+            benefit = s.getDescription();   // Kannada description stands in for the English first benefit
+        } else {
+            benefit = (s.getBenefits() != null && !s.getBenefits().isEmpty())
+                    ? s.getBenefits().get(0)
+                    : (s.getDescription() != null ? s.getDescription() : "");
+        }
         return new SchemeSummary(
                 s.getId(),
                 s.getName(),
@@ -170,22 +203,39 @@ public class IvrService {
 
     /** Top menu: one key per non-empty group. */
     public Menu mainMenu(List<Scheme> all) {
+        return mainMenu(all, null);
+    }
+
+    public Menu mainMenu(List<Scheme> all, String lang) {
+        boolean kn = isKn(lang);
         List<Option> options = new ArrayList<>();
-        StringBuilder sb = new StringBuilder("Welcome to Smart Sahay. ");
+        StringBuilder sb = new StringBuilder(kn ? "ಸ್ಮಾರ್ಟ್ ಸಹಾಯ್‌ಗೆ ಸ್ವಾಗತ. " : "Welcome to Smart Sahay. ");
         for (int g = 1; g <= GROUP_LEVELS.length; g++) {
             if (group(all, g).isEmpty()) continue;
-            options.add(new Option(String.valueOf(g), GROUP_LABELS[g - 1]));
-            sb.append("For ").append(GROUP_LABELS[g - 1]).append(" press ").append(g).append(". ");
+            options.add(new Option(String.valueOf(g), kn ? GROUP_LABELS_KN[g - 1] : GROUP_LABELS[g - 1]));
+            if (kn) {
+                sb.append(GROUP_PHRASES_KN[g - 1]).append(' ').append(g).append(" ಒತ್ತಿ. ");
+            } else {
+                sb.append("For ").append(GROUP_LABELS[g - 1]).append(" press ").append(g).append(". ");
+            }
         }
         if (options.isEmpty()) {
-            return new Menu("Sorry, no schemes are available right now. Please try again later.", options, "main");
+            String none = kn
+                    ? "ಕ್ಷಮಿಸಿ, ಈಗ ಯಾವುದೇ ಯೋಜನೆಗಳು ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ನಂತರ ಪ್ರಯತ್ನಿಸಿ."
+                    : "Sorry, no schemes are available right now. Please try again later.";
+            return new Menu(none, options, "main");
         }
-        sb.append("To hear this menu again press 0.");
-        return new Menu(toSpeech(sb.toString()), options, "main");
+        sb.append(kn ? "ಈ ಮೆನುವನ್ನು ಮತ್ತೆ ಕೇಳಲು 0 ಒತ್ತಿ." : "To hear this menu again press 0.");
+        return new Menu(toSpeech(sb.toString(), kn), options, "main");
     }
 
     /** One page of a group's schemes, or null if the group is empty / the page does not exist. */
     public Menu schemeMenu(List<Scheme> all, int group, int page) {
+        return schemeMenu(all, group, page, null);
+    }
+
+    public Menu schemeMenu(List<Scheme> all, int group, int page, String lang) {
+        boolean kn = isKn(lang);
         List<Scheme> list = group(all, group);
         int from = page * PAGE_SIZE;
         if (page < 0 || from >= list.size()) return null;
@@ -195,15 +245,21 @@ public class IvrService {
         StringBuilder sb = new StringBuilder();
         for (int i = from; i < to; i++) {
             String key = String.valueOf(i - from + 1);
-            options.add(new Option(key, list.get(i).getName()));
-            sb.append("For ").append(list.get(i).getName()).append(" press ").append(key).append(". ");
+            String name = list.get(i).getName();
+            options.add(new Option(key, name));
+            if (kn) {
+                // "<name>. ಇದಕ್ಕಾಗಿ <key> ಒತ್ತಿ." works for any Kannada name ending
+                sb.append(name).append(". ಇದಕ್ಕಾಗಿ ").append(key).append(" ಒತ್ತಿ. ");
+            } else {
+                sb.append("For ").append(name).append(" press ").append(key).append(". ");
+            }
         }
         if (to < list.size()) {
-            options.add(new Option("9", "More schemes"));
-            sb.append("For more schemes press 9. ");
+            options.add(new Option("9", kn ? "ಇನ್ನಷ್ಟು ಯೋಜನೆಗಳು" : "More schemes"));
+            sb.append(kn ? "ಇನ್ನಷ್ಟು ಯೋಜನೆಗಳಿಗಾಗಿ 9 ಒತ್ತಿ. " : "For more schemes press 9. ");
         }
-        sb.append("To return to the main menu press 0.");
-        return new Menu(toSpeech(sb.toString()), options, "list");
+        sb.append(kn ? "ಮುಖ್ಯ ಮೆನುಗೆ ಮರಳಲು 0 ಒತ್ತಿ." : "To return to the main menu press 0.");
+        return new Menu(toSpeech(sb.toString(), kn), options, "list");
     }
 
     /** The scheme behind key 1..8 on a page, or null if the group, page or key is not valid. */
@@ -216,14 +272,39 @@ public class IvrService {
     }
 
     public String invalidKeySpeech() {
-        return "That key is not on the menu.";
+        return invalidKeySpeech(null);
+    }
+
+    public String invalidKeySpeech(String lang) {
+        return isKn(lang) ? "ಆ ಕೀ ಮೆನುವಿನಲ್ಲಿ ಇಲ್ಲ." : "That key is not on the menu.";
     }
 
     public String schemeNotFoundSpeech() {
-        return "Sorry, I could not find that scheme right now. Please try another number.";
+        return schemeNotFoundSpeech(null);
+    }
+
+    public String schemeNotFoundSpeech(String lang) {
+        return isKn(lang)
+                ? "ಕ್ಷಮಿಸಿ, ಆ ಯೋಜನೆ ಈಗ ಸಿಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಬೇರೆ ಸಂಖ್ಯೆ ಒತ್ತಿ."
+                : "Sorry, I could not find that scheme right now. Please try another number.";
     }
 
     public String schemeSpeech(Scheme s) {
+        return schemeSpeech(s, null);
+    }
+
+    public String schemeSpeech(Scheme s, String lang) {
+        if (isKn(lang)) {
+            // Kannada: name + description (both from scheme_translations). Benefits and "where to apply"
+            // are not translated in the database yet, so they are not spoken in Kannada.
+            StringBuilder kn = new StringBuilder();
+            kn.append(endWithPeriod(s.getName())).append(' ');
+            if (s.getDescription() != null && !s.getDescription().isBlank()) {
+                kn.append(endWithPeriod(s.getDescription()));
+            }
+            return limit(toSpeech(kn.toString().trim(), true))
+                    + " ಬೇರೆ ಯೋಜನೆಗಾಗಿ ಬೇರೆ ಸಂಖ್ಯೆ ಒತ್ತಿ, ಅಥವಾ ಮುಖ್ಯ ಮೆನುಗೆ 0 ಒತ್ತಿ.";
+        }
         StringBuilder sb = new StringBuilder();
         sb.append(s.getName()).append(". ");
         if (s.getBenefits() != null && !s.getBenefits().isEmpty()) {
@@ -297,6 +378,16 @@ public class IvrService {
         return text.replace("\u20B9", "rupees ")
                 .replace("%", " percent")
                 .replace("&", " and ")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
+    /** Kannada-aware version: rupee sign and percent are read in Kannada, not English. */
+    public static String toSpeech(String text, boolean kn) {
+        if (!kn) return toSpeech(text);
+        return text.replace("\u20B9", "ರೂಪಾಯಿ ")
+                .replace("%", " ಶೇಕಡಾ")
+                .replace("&", " ಮತ್ತು ")
                 .replaceAll("\\s+", " ")
                 .trim();
     }
