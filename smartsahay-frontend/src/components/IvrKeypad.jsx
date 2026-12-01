@@ -116,6 +116,63 @@ function buildQuestions(askExtra, kn = false) {
   return qs;
 }
 
+// Kannada for the "where to apply" text (not translated in the database). DRAFT: have a native speaker review it.
+const KN_WHERE = {
+  'PM-KISAN Portal or Common Service Centres (CSCs)': 'ಪಿಎಂ-ಕಿಸಾನ್ ಪೋರ್ಟಲ್ ಅಥವಾ ಸಾಮಾನ್ಯ ಸೇವಾ ಕೇಂದ್ರಗಳು (CSC)',
+  'PMFBY Portal, Banks, or CSCs': 'ಪಿಎಂಎಫ್‌ಬಿವೈ ಪೋರ್ಟಲ್, ಬ್ಯಾಂಕ್‌ಗಳು ಅಥವಾ ಸಾಮಾನ್ಯ ಸೇವಾ ಕೇಂದ್ರಗಳು',
+  'Commercial Banks, Cooperative Banks, Regional Rural Banks': 'ವಾಣಿಜ್ಯ ಬ್ಯಾಂಕ್‌ಗಳು, ಸಹಕಾರಿ ಬ್ಯಾಂಕ್‌ಗಳು, ಪ್ರಾದೇಶಿಕ ಗ್ರಾಮೀಣ ಬ್ಯಾಂಕ್‌ಗಳು',
+  'State Agriculture/Horticulture Department portals': 'ರಾಜ್ಯ ಕೃಷಿ/ತೋಟಗಾರಿಕೆ ಇಲಾಖೆಯ ಪೋರ್ಟಲ್‌ಗಳು',
+  'Local Agriculture Office / Village Panchayat': 'ಸ್ಥಳೀಯ ಕೃಷಿ ಕಚೇರಿ / ಗ್ರಾಮ ಪಂಚಾಯಿತಿ',
+  'District Agriculture Office': 'ಜಿಲ್ಲಾ ಕೃಷಿ ಕಚೇರಿ',
+  'agrimachinery.nic.in (or state equivalent portal)': 'agrimachinery.nic.in (ಅಥವಾ ರಾಜ್ಯದ ಸಮಾನ ಪೋರ್ಟಲ್)',
+  'State Nodal Agencies for Renewable Energy': 'ನವೀಕರಿಸಬಹುದಾದ ಇಂಧನದ ರಾಜ್ಯ ನೋಡಲ್ ಸಂಸ್ಥೆಗಳು',
+  'Raitha Samparka Kendra (RSK)': 'ರೈತ ಸಂಪರ್ಕ ಕೇಂದ್ರ (ಆರ್‌ಎಸ್‌ಕೆ)',
+  'State Scholarship Portal (SSP) Karnataka': 'ಕರ್ನಾಟಕ ರಾಜ್ಯ ವಿದ್ಯಾರ್ಥಿವೇತನ ಪೋರ್ಟಲ್ (SSP)',
+  'Raitha Samparka Kendra / Online Portal': 'ರೈತ ಸಂಪರ್ಕ ಕೇಂದ್ರ / ಆನ್‌ಲೈನ್ ಪೋರ್ಟಲ್',
+  'Primary Agricultural Credit Cooperative Society (PACS)': 'ಪ್ರಾಥಮಿಕ ಕೃಷಿ ಪತ್ತಿನ ಸಹಕಾರ ಸಂಘ (PACS)',
+  'Local Agriculture Department': 'ಸ್ಥಳೀಯ ಕೃಷಿ ಇಲಾಖೆ',
+  'NMNF Portal': 'ಎನ್‌ಎಂಎನ್‌ಎಫ್ ಪೋರ್ಟಲ್',
+  'Samrakshane Portal, Grama One, or Banks': 'ಸಂರಕ್ಷಣೆ ಪೋರ್ಟಲ್, ಗ್ರಾಮ ಒನ್ ಅಥವಾ ಬ್ಯಾಂಕ್‌ಗಳು',
+  'Respective SC/ST/OBC/Minorities Development Corporations': 'ಆಯಾ ಎಸ್‌ಸಿ/ಎಸ್‌ಟಿ/ಒಬಿಸಿ/ಅಲ್ಪಸಂಖ್ಯಾತರ ಅಭಿವೃದ್ಧಿ ನಿಗಮಗಳು',
+  'Agriculture Department / Raitha Samparka Kendra': 'ಕೃಷಿ ಇಲಾಖೆ / ರೈತ ಸಂಪರ್ಕ ಕೇಂದ್ರ',
+};
+const knWhere = (text) => KN_WHERE[(text || '').trim()] || text;
+
+// ── Kannada fallback for eligibility results ────────────────────────────────
+// Used only when the server answers an eligibility check in English although Kannada was asked for
+// (for example an older backend build). It rebuilds the chips and the spoken sentence in Kannada.
+const KN_CATEGORY = ['ಸಾಮಾನ್ಯ', 'ಎಸ್‌ಸಿ', 'ಎಸ್‌ಟಿ', 'ಒಬಿಸಿ', 'ಅಲ್ಪಸಂಖ್ಯಾತ'];
+const KN_INCOME = ['₹1 ಲಕ್ಷದವರೆಗೆ', '₹1–3 ಲಕ್ಷ', '₹3–6 ಲಕ್ಷ', '₹6–8 ಲಕ್ಷ', '₹8 ಲಕ್ಷಕ್ಕಿಂತ ಹೆಚ್ಚು'];
+const KN_CROP = ['ಮುಂಗಾರು', 'ಹಿಂಗಾರು', 'ಸಿರಿಧಾನ್ಯ', 'ಇತರೆ'];
+
+function knFarmerInputs(a) {
+  const m = {};
+  if (a.state >= 1 && a.state <= 2) m['ರಾಜ್ಯ'] = a.state === 1 ? 'ಕರ್ನಾಟಕ' : 'ಇತರೆ';
+  if (a.age >= 1 && a.age <= 120) m['ವಯಸ್ಸು'] = `${a.age} ವರ್ಷ`;
+  if (a.category >= 1 && a.category <= 5) m['ವರ್ಗ'] = KN_CATEGORY[a.category - 1];
+  if (a.acres >= 0 && a.acres <= 500) m['ಜಮೀನು'] = a.acres === 0 ? 'ಜಮೀನು ಇಲ್ಲ' : `${a.acres} ಎಕರೆ`;
+  if (a.income >= 1 && a.income <= 5) m['ಆದಾಯ'] = KN_INCOME[a.income - 1];
+  if (a.crop >= 1 && a.crop <= 4) m['ಬೆಳೆ'] = KN_CROP[a.crop - 1];
+  return m;
+}
+
+function knEligibilityText(results) {
+  const n = results.length;
+  if (n === 0) {
+    return 'ನಿಮ್ಮ ಉತ್ತರಗಳ ಆಧಾರದ ಮೇಲೆ ಹೊಂದುವ ಯೋಜನೆ ಸಿಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸ್ಥಳೀಯ ಕೃಷಿ ಕಚೇರಿಗೆ ಭೇಟಿ ನೀಡಿ.';
+  }
+  const shown = Math.min(3, n);
+  let t = `ನಿಮ್ಮ ಉತ್ತರಗಳ ಆಧಾರದ ಮೇಲೆ ನೀವು ${n}${n === 1 ? ' ಯೋಜನೆಗೆ' : ' ಯೋಜನೆಗಳಿಗೆ'} ಅರ್ಹರಾಗಿರಬಹುದು. `;
+  t += n === 1 ? 'ಅದು ' : (n > shown ? 'ಅವುಗಳಲ್ಲಿ ' : 'ಅವು ');
+  for (let i = 0; i < shown; i++) {
+    if (i > 0) t += i === shown - 1 ? ' ಮತ್ತು ' : ', ';
+    t += results[i].name;
+  }
+  t += n > shown ? ' ಸೇರಿವೆ. ' : '. ';
+  t += 'ಇದು ಕೇವಲ ಮಾರ್ಗದರ್ಶನ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸ್ಥಳೀಯ ಕೃಷಿ ಕಚೇರಿಯಲ್ಲಿ ದೃಢಪಡಿಸಿಕೊಳ್ಳಿ.';
+  return t.replace(/\u20B9/g, 'ರೂಪಾಯಿ ').replace(/%/g, ' ಶೇಕಡಾ').replace(/&/g, ' ಮತ್ತು ').replace(/\s+/g, ' ').trim();
+}
+
 export default function IvrKeypad({ apiBase = '', askExtra = false, onLangChange }) {
   const { lang: siteLang } = useLanguage();
   const [lang, setLang] = useState(siteLang === 'kn' ? 'kn' : 'en');   // IVR voice language: 'kn' | 'en'
@@ -207,6 +264,7 @@ export default function IvrKeypad({ apiBase = '', askExtra = false, onLangChange
         scheme: data?.scheme || null,
         results: data?.results || [],
         farmerInputs: data?.farmer_inputs || {},
+        lang: data?.lang || null,
       };
     } catch {
       return { text: ui.unreachable, options: null };
@@ -284,6 +342,25 @@ export default function IvrKeypad({ apiBase = '', askExtra = false, onLangChange
     say(ui.badKey + menuText);
   }
 
+  // If the server replied in English although Kannada was chosen, rebuild the result in Kannada here:
+  // scheme names and descriptions come from the existing /api/schemes?lang=kn endpoint.
+  async function toKannadaEligibility(r, answers) {
+    try {
+      const res = await fetch(`${apiBase}/api/schemes?lang=kn`);
+      if (!res.ok) console.warn('Kannada fallback: /api/schemes?lang=kn returned', res.status);
+      const list = res.ok ? await res.json() : [];
+      const byId = new Map((Array.isArray(list) ? list : []).map((x) => [x.id, x]));
+      const results = (r.results || []).map((x) => {
+        const t = byId.get(x.id);
+        return t ? { ...x, name: t.name || x.name, benefit: t.description || x.benefit } : x;
+      });
+      return { ...r, results, farmerInputs: knFarmerInputs(answers), text: knEligibilityText(results) };
+    } catch (e) {
+      console.warn('Kannada fallback failed', e);
+      return r;
+    }
+  }
+
   async function submit(value) {
     const q = questions[step];
     if (!q.valid(value)) {
@@ -300,11 +377,14 @@ export default function IvrKeypad({ apiBase = '', askExtra = false, onLangChange
       return;
     }
     // Last answer: send everything in a POST body (never in the URL).
-    const r = await callApi(`/api/ivr/eligibility${kn ? '?lang=kn' : ''}`, {
+    let r = await callApi(`/api/ivr/eligibility${kn ? '?lang=kn' : ''}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(next),
     });
+    if (kn && r.dashMode === 'ELIGIBILITY_RESULTS' && r.lang !== 'kn') {
+      r = await toKannadaEligibility(r, next);
+    }
     setDashMode('ELIGIBILITY_RESULTS');
     setMatchedSchemes(r.results || []);
     setFarmerInputs(r.farmerInputs || {});
@@ -479,7 +559,7 @@ export default function IvrKeypad({ apiBase = '', askExtra = false, onLangChange
             <div className="dash-scheme-details">
               <p><strong>{ui.detail}</strong> {activeScheme.benefit || ui.noDetails}</p>
               {activeScheme.whereToApply && (
-                <p><strong>{ui.apply}</strong> {activeScheme.whereToApply}</p>
+                <p><strong>{ui.apply}</strong> {kn ? knWhere(activeScheme.whereToApply) : activeScheme.whereToApply}</p>
               )}
             </div>
           </section>
@@ -520,7 +600,7 @@ export default function IvrKeypad({ apiBase = '', askExtra = false, onLangChange
                       </div>
                     </div>
                     {s.benefit && <p className="dash-result-benefit">{s.benefit}</p>}
-                    {s.whereToApply && <small className="dash-result-apply">{ui.applyAt} {s.whereToApply}</small>}
+                    {s.whereToApply && <small className="dash-result-apply">{ui.applyAt} {kn ? knWhere(s.whereToApply) : s.whereToApply}</small>}
                   </div>
                 ))}
               </div>
